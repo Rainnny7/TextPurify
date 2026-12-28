@@ -10,6 +10,7 @@ import me.braydon.profanity.model.input.admin.ProfanityListInput;
 import me.braydon.profanity.model.input.admin.RemoveWordInput;
 import me.braydon.profanity.model.response.admin.AdminStatsResponse;
 import me.braydon.profanity.model.response.admin.ProfanityListResponse;
+import me.braydon.profanity.processor.term.TermNormalizer;
 import me.braydon.profanity.repository.ProfanityListRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -17,15 +18,23 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Service for managing the profanity list via the admin API.
+ * <p>
+ * Changes are made one at a time, as each one replaces the whole list.
+ * </p>
  *
  * @author Braydon
  */
 @Service
 public final class ProfanityListService {
+    private static final Pattern SURROUNDING_COMMAS = Pattern.compile("^[\\s,]+|[\\s,]+$");
+
     @NonNull private final ProfanityListRepository profanityListRepository;
     @NonNull private final FiltrationService filtrationService;
 
@@ -42,18 +51,18 @@ public final class ProfanityListService {
     }
 
     @NonNull
-    public ProfanityListResponse replaceList(@NonNull ProfanityListInput input) {
+    public synchronized ProfanityListResponse replaceList(@NonNull ProfanityListInput input) {
         ProfanityList list = new ProfanityList(
                 "primary",
-                new ArrayList<>(input.getWhitelistedLinks() != null ? input.getWhitelistedLinks() : List.of()),
-                deepCopyMap(input.getProfaneWords()),
-                deepCopyMap(input.getProfanePhrases())
+                cleanLinks(input.getWhitelistedLinks() != null ? input.getWhitelistedLinks() : requireList().getWhitelistedLinks()),
+                cleanTerms(input.getProfaneWords()),
+                cleanTerms(input.getProfanePhrases())
         );
         return saveAndReload(list);
     }
 
     @NonNull
-    public ProfanityListResponse reloadFromDatabase() {
+    public synchronized ProfanityListResponse reloadFromDatabase() {
         ProfanityList list = filtrationService.reloadFromDatabase();
         if (list == null) {
             throw new BadRequestException("No profanity list found in the database.");
@@ -62,8 +71,8 @@ public final class ProfanityListService {
     }
 
     @NonNull
-    public ProfanityListResponse reseedFromGitHub() {
-        return saveAndReload(filtrationService.seedFromGitHub());
+    public synchronized ProfanityListResponse reseedFromGitHub() {
+        return saveAndReload(requireList().withTermsOf(filtrationService.downloadDefaults()));
     }
 
     @NonNull
@@ -82,16 +91,13 @@ public final class ProfanityListService {
     }
 
     @NonNull
-    public ProfanityListResponse addWords(@NonNull AddWordsInput input) {
+    public synchronized ProfanityListResponse addWords(@NonNull AddWordsInput input) {
         ProfanityList current = requireList();
         Map<ContentTag, Map<Language, List<String>>> profaneWords = deepCopyMap(current.getProfaneWords());
         Map<ContentTag, Map<Language, List<String>>> profanePhrases = deepCopyMap(current.getProfanePhrases());
 
         for (String term : input.getTerms()) {
-            String normalized = normalizeTerm(term);
-            if (normalized.isEmpty()) {
-                continue;
-            }
+            String normalized = requireUsable(term);
             boolean isPhrase = input.getType() == AddWordsInput.EntryType.PHRASE
                     || (input.getType() == null && normalized.contains(" "));
             Map<ContentTag, Map<Language, List<String>>> target = isPhrase ? profanePhrases : profaneWords;
@@ -111,7 +117,7 @@ public final class ProfanityListService {
     }
 
     @NonNull
-    public ProfanityListResponse removeWord(@NonNull RemoveWordInput input) {
+    public synchronized ProfanityListResponse removeWord(@NonNull RemoveWordInput input) {
         ProfanityList current = requireList();
         String normalized = normalizeTerm(input.getTerm());
         Map<ContentTag, Map<Language, List<String>>> profaneWords = deepCopyMap(current.getProfaneWords());
@@ -145,7 +151,7 @@ public final class ProfanityListService {
     }
 
     @NonNull
-    public ProfanityListResponse addWhitelistedLink(@NonNull String link) {
+    public synchronized ProfanityListResponse addWhitelistedLink(@NonNull String link) {
         ProfanityList current = requireList();
         String normalized = link.trim();
         List<String> links = new ArrayList<>(current.getWhitelistedLinks());
@@ -161,7 +167,7 @@ public final class ProfanityListService {
     }
 
     @NonNull
-    public ProfanityListResponse removeWhitelistedLink(@NonNull String link) {
+    public synchronized ProfanityListResponse removeWhitelistedLink(@NonNull String link) {
         ProfanityList current = requireList();
         String normalized = link.trim();
         List<String> links = new ArrayList<>(current.getWhitelistedLinks());
@@ -220,9 +226,47 @@ public final class ProfanityListService {
         return ProfanityListResponse.from(saved);
     }
 
+    /**
+     * Clean up a term for storing and comparing. Commas around it are left over from a typed list.
+     */
     @NonNull
     private static String normalizeTerm(@NonNull String term) {
-        return term.trim().toLowerCase();
+        return SURROUNDING_COMMAS.matcher(term).replaceAll("").replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Normalize a term, refusing one that could never match or would match nearly everything.
+     */
+    @NonNull
+    private static String requireUsable(String term) {
+        if (TermNormalizer.normalize(term).isEmpty()) {
+            throw new BadRequestException("The term '" + term + "' needs at least " + TermNormalizer.MINIMUM_LENGTH + " letters or digits.");
+        }
+        return normalizeTerm(term);
+    }
+
+    @NonNull
+    private static List<String> cleanLinks(@NonNull List<String> links) {
+        return links.stream().filter(link -> link != null && !link.isBlank()).map(String::trim).distinct()
+                .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    @NonNull
+    private static Map<ContentTag, Map<Language, List<String>>> cleanTerms(@NonNull Map<ContentTag, Map<Language, List<String>>> source) {
+        Map<ContentTag, Map<Language, List<String>>> cleaned = new HashMap<>();
+        source.forEach((tag, languages) -> {
+            if (languages == null) {
+                throw new BadRequestException("The tag " + tag + " has no languages.");
+            }
+            languages.forEach((language, terms) -> {
+                if (terms == null) {
+                    throw new BadRequestException("The tag " + tag + " has no terms for " + language + ".");
+                }
+                cleaned.computeIfAbsent(tag, $ -> new HashMap<>()).put(language, terms.stream()
+                        .map(ProfanityListService::requireUsable).distinct().collect(Collectors.toCollection(ArrayList::new)));
+            });
+        });
+        return cleaned;
     }
 
     @NonNull
@@ -239,7 +283,7 @@ public final class ProfanityListService {
     private static boolean removeTerm(@NonNull Map<ContentTag, Map<Language, List<String>>> source,
                                       @NonNull ContentTag tag, @NonNull Language language, @NonNull String term) {
         List<String> terms = source.getOrDefault(tag, Map.of()).get(language);
-        return terms != null && terms.remove(term);
+        return terms != null && terms.removeIf(existing -> normalizeTerm(existing).equals(term));
     }
 
     @NonNull

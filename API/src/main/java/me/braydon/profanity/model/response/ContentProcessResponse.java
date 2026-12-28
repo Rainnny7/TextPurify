@@ -26,12 +26,12 @@ public final class ContentProcessResponse {
     @NonNull private final String content;
 
     /**
-     * The replacement for the content.
+     * The replacement for the content, which always has the same length.
      */
     @NonNull private final String replacement;
 
     /**
-     * The matched elements in the content.
+     * The parts of the content that were replaced, as they were written.
      */
     @NonNull private final List<String> matched;
 
@@ -43,8 +43,8 @@ public final class ContentProcessResponse {
     /**
      * The score of the content.
      * <p>
-     * This is a value from 0-1 representing the
-     * probability that the content is profane.
+     * This is a value from 0-1 representing how
+     * severe the worst match is, raised by further matches.
      * </p>
      */
     private final double score;

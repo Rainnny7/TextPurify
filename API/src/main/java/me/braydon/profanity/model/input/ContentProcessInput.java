@@ -17,6 +17,11 @@ import java.util.Map;
 @Setter @Getter
 public final class ContentProcessInput {
     /**
+     * The longest content to process, which fits a full Minecraft book.
+     */
+    private static final int MAXIMUM_CONTENT_LENGTH = 150_000;
+
+    /**
      * The content to process.
      */
     private String content;
@@ -51,22 +56,12 @@ public final class ContentProcessInput {
     }
 
     /**
-     * Check if the given tag is ignored.
-     *
-     * @param tag the tag to check
-     * @return whether the tag is ignored
-     */
-    public boolean isTagIgnored(@NonNull ContentTag tag) {
-        return ignoredTags != null && (ignoredTags.contains(tag));
-    }
-
-    /**
      * Check if this input is malformed.
      *
      * @return whether the input is malformed
      */
     public boolean isMalformed() {
-        return content == null || content.isEmpty()
+        return content == null || content.isEmpty() || content.length() > MAXIMUM_CONTENT_LENGTH
                 || replaceChar == null || replaceChar == '\0';
     }
 }

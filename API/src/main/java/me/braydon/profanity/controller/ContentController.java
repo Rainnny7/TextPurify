@@ -47,7 +47,9 @@ public final class ContentController {
             input.setContext(context.getValues());
         }
         ContentProcessResponse response = filtrationService.process(input); // Filter the content
-        moderationService.handleAlerts(response); // Handle moderation
+        if (moderationService.shouldAlert(response)) {
+            moderationService.handleAlerts(response);
+        }
         return ResponseEntity.ok(response);
     }
 }

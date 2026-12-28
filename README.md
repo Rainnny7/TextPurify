@@ -44,7 +44,7 @@ Response:
   "replacement": "Check out *************** for deals",
   "matched": ["http://spam.com"],
   "tags": ["ADVERTISEMENT"],
-  "score": 0.429,
+  "score": 0.5,
   "context": {
     "player": "Steve",
     "server": "Survival",
@@ -57,11 +57,26 @@ Response:
 |---------------------|------------------------------------------------------------------------------|
 | `containsProfanity` | Whether any filtered content was detected.                                   |
 | `content`           | The original input text.                                                     |
-| `replacement`       | The filtered text, with matches replaced by `replaceChar` (default: `*`).    |
-| `matched`           | The substrings that were filtered.                                           |
+| `replacement`       | The filtered text, with matches replaced by `replaceChar` (default: `*`). It always has the same length as `content`. |
+| `matched`           | The substrings that were filtered, in order and exactly as they were written. |
 | `tags`              | The content tags that matched.                                               |
-| `score`             | A value from 0–1 representing how likely the content is profane.             |
+| `score`             | A value from 0–1 representing how severe the content is (see below).         |
 | `context`           | Caller metadata echoed from the request. Omitted when not provided.          |
+
+The score starts at the severity of the worst tag, and every further match adds 0.05. Discord alerts are sent from 0.6.
+
+| Tag                        | Score |
+|----------------------------|-------|
+| `HATE_SPEECH`, `SELF_HARM` | 0.9   |
+| `SEXUAL`                   | 0.7   |
+| `SHOCK`                    | 0.6   |
+| `VULGAR`, `ADVERTISEMENT`  | 0.5   |
+
+Content can be up to 150,000 characters long. Anything longer is refused with `400 Bad Request`.
+
+#### What is matched
+
+Accents, styled letters, lookalikes from other alphabets, invisible characters, digits and symbols used as letters, stretched letters, and punctuation or spaces between single letters are all seen through. Terms are matched as whole words, except for the ones in [`strict-terms.txt`](API/src/main/resources/filter/strict-terms.txt), which are also found inside longer words. Words that should never be matched go in [`safe-words.txt`](API/src/main/resources/filter/safe-words.txt).
 
 Context is fully optional. Clients that do not send `context[...]` fields behave exactly as before — filtering is unchanged and the response omits the `context` key.
 
@@ -95,7 +110,7 @@ Include the admin API key on every admin request:
 | `GET`    | `/admin/list`              | Get the full profanity list                            |
 | `PUT`    | `/admin/list`              | Replace the entire profanity list                      |
 | `POST`   | `/admin/list/reload`       | Reload the list from MongoDB into memory               |
-| `POST`   | `/admin/list/reseed`       | Re-download default lists from GitHub and overwrite DB |
+| `POST`   | `/admin/list/reseed`       | Replace all words and phrases with the default lists from GitHub, keeping whitelisted links |
 | `GET`    | `/admin/words`             | Get words/phrases for a tag and language               |
 | `POST`   | `/admin/words`             | Add one or more words or phrases                       |
 | `DELETE` | `/admin/words`             | Remove a specific word or phrase                       |
@@ -113,7 +128,7 @@ curl -X POST "http://localhost:7500/admin/words" \
   -d '{"tag":"VULGAR","language":"ENGLISH","terms":["badword"]}'
 ```
 
-Terms containing spaces are automatically stored as phrases unless `type` is set to `WORD` or `PHRASE`.
+Terms containing spaces are automatically stored as phrases unless `type` is set to `WORD` or `PHRASE`. A term needs at least 2 letters or digits.
 
 #### Remove a word
 

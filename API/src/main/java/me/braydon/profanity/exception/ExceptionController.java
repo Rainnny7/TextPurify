@@ -33,6 +33,9 @@ public final class ExceptionController extends AbstractErrorController {
                 ErrorAttributeOptions.Include.MESSAGE
         ));
         HttpStatus status = getStatus(request); // The status code
-        return new ResponseEntity<>(new ErrorResponse(status, (String) error.get("message")), status);
+        // Don't expose the details of internal errors
+        String message = status.is5xxServerError() && status != HttpStatus.SERVICE_UNAVAILABLE || error.get("message") == null
+                ? status.getReasonPhrase() : (String) error.get("message");
+        return new ResponseEntity<>(new ErrorResponse(status, message), status);
     }
 }

@@ -1,44 +1,25 @@
 package me.braydon.profanity.processor;
 
-import lombok.AllArgsConstructor;
-import lombok.Getter;
 import lombok.NonNull;
 import me.braydon.profanity.common.ContentTag;
-import me.braydon.profanity.model.ProfanityList;
+import me.braydon.profanity.processor.text.FoldedText;
 
 import java.util.List;
 import java.util.Set;
 
 /**
+ * Finds one kind of unwanted content. Processors are immutable and
+ * shared by all requests, and are built again when the lists change.
+ *
  * @author Braydon
  */
-@AllArgsConstructor @Getter
-public abstract class TextProcessor {
+public interface TextProcessor {
     /**
-     * The tag that should be applied to content
-     * if they are processed by this processor.
-     */
-    @NonNull private final ContentTag tag;
-
-    /**
-     * Processor the given content.
+     * Find unwanted content in the given text.
      *
-     * @param profanityList the profanity list to use
-     * @param content the content to process
-     * @param replacement the replacement content to modify
-     * @param replaceChar the replace char to use
-     * @param matched the matched content to add to
-     * @param matchedTags the tags obtained from matches in this processor
-     * @param ignoredTags optional tags to skip filtering for
-     * @return the replaced content
+     * @param text the text to search
+     * @param ignoredTags the tags to skip
+     * @param matches the matches to add to, which must not overlap within one processor
      */
-    @NonNull public abstract StringBuilder process(@NonNull ProfanityList profanityList, @NonNull String content,
-                                            @NonNull StringBuilder replacement, int replaceChar,
-                                            @NonNull List<String> matched, @NonNull Set<ContentTag> matchedTags,
-                                            List<ContentTag> ignoredTags);
-
-    /**
-     * Invalidate any cached data held by this processor.
-     */
-    public void invalidateCache() { }
+    void process(@NonNull FoldedText text, @NonNull Set<ContentTag> ignoredTags, @NonNull List<ContentMatch> matches);
 }

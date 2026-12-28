@@ -21,6 +21,11 @@ import java.util.List;
  */
 @Service @Log4j2(topic = "Moderation")
 public class ModerationService {
+    /**
+     * The lowest score to alert for.
+     */
+    private static final double ALERT_SCORE = 0.6D;
+
     @Value("${notifications.enabled}")
     private boolean enabled;
 
@@ -60,21 +65,19 @@ public class ModerationService {
     }
 
     /**
-     * Handle alerts for the given response.
-     * <p>
-     * If the content in the given response
-     * contains profanity, notification sources
-     * will be notified.
-     * </p>
-     *
-     * @param response the response to handle
+     * Whether the given response is severe enough to alert someone.
      */
-    @Async
+    public boolean shouldAlert(@NonNull ContentProcessResponse response) {
+        return enabled && response.getScore() >= ALERT_SCORE;
+    }
+
+    /**
+     * Notify all notification sources of the given response, in the background.
+     *
+     * @param response the response to notify for
+     */
+    @Async("alertExecutor")
     public void handleAlerts(@NonNull ContentProcessResponse response) {
-        // Disabled or likely safe content, no need to alert anyone
-        if (!enabled || response.getScore() < 0.6D) {
-            return;
-        }
         // Notify sources
         int notified = 0;
         for (INotificationSource source : notificationSources) {

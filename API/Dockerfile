@@ -18,13 +18,8 @@ WORKDIR /usr/local/app
 # Copy the jar from the build stage
 COPY --from=build /usr/local/app/target/TextPurify-API.jar ./TextPurify-API.jar
 
-# Expose port
-EXPOSE 80
-
-# Set environment variables
-ENV HOSTNAME="0.0.0.0"
-ENV PORT=80
-ENV APP_ENV="production"
+# Expose port, as set by server.port in application.yml
+EXPOSE 7500
 
 # Start the app
 CMD ["java", "-jar", "TextPurify-API.jar"]

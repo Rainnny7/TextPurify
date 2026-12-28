@@ -1,0 +1,16 @@
+# Ordinary words that look like a disguised or embedded term, one per line
+faq
+faqs
+rapper
+rappers
+rapped
+rapping
+snigger
+sniggers
+sniggered
+sniggering
+sniggerer
+niggard
+niggards
+niggardly
+niggardliness

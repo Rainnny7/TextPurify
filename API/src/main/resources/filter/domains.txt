@@ -1,0 +1,9 @@
+# Domain endings that make "name.ending" a link.
+# Endings that are also ordinary words or abbreviations are marked with "?". Those only count with
+# another sign of a link: http, www, a path, a port, a server name such as "play." or a word such as "join" before it.
+com net org gg? io co xyz info biz club online site website store shop fun pro dev app tv cc ws host space tech cloud
+world network games game live? life? best? cool? fyi? lol? wtf? now? win? wow? how? red? blue? ninja zone link click top vip icu
+ru ua by? pl de at? ch fr es? it? nl be? eu uk se no? fi dk cz sk hu ro bg gr tr br ar mx ca au nz jp cn kr in? id? my? sg
+us? me? to? so? is? as? am? ad? an? do? he? if? on? or? re? we? la? li? vc st? gl ly tk ml ga cf gq pw su kz lt lv ee rs?
+sh? md? py? ai? id? im? ms? mc? mom? dad? chat? team? bar? bet? run? wiki blog page group? social email media news? video
+land? gay? sex porn xxx adult casino poker download stream? market? money? cash? bid trade? sale? work? sbs lat cfd monster rip?

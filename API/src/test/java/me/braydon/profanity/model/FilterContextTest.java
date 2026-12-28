@@ -33,10 +33,10 @@ class FilterContextTest {
     @Test
     void sanitizeCapsKeyCountAndLengths() {
         Map<String, String> values = new LinkedHashMap<>();
+        values.put("long-key-" + "x".repeat(40), "long-value-" + "y".repeat(300));
         for (int i = 0; i < 12; i++) {
             values.put("key-" + i, "value-" + i);
         }
-        values.put("long-key-" + "x".repeat(40), "long-value-" + "y".repeat(300));
         FilterContext context = FilterContext.sanitize(values);
         assertEquals(10, context.getValues().size());
         String longKey = context.getValues().keySet().stream()

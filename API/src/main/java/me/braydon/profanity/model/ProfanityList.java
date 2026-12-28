@@ -34,4 +34,12 @@ public final class ProfanityList {
      * Profane phrases per tag and language.
      */
     @NonNull private final Map<ContentTag, Map<Language, List<String>>> profanePhrases;
+
+    /**
+     * Get this list with the words and phrases of another one, keeping the whitelisted links.
+     */
+    @NonNull
+    public ProfanityList withTermsOf(@NonNull ProfanityList other) {
+        return new ProfanityList(id, whitelistedLinks, other.getProfaneWords(), other.getProfanePhrases());
+    }
 }

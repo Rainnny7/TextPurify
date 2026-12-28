@@ -1,0 +1,8 @@
+# The worst terms, which are also found inside longer words. They only apply when the profanity list has them too.
+nigger
+nigga
+faggot
+chingchong
+ching chong
+pedophile
+paedophile
