@@ -45,7 +45,7 @@ class FiltrationServiceTest {
             words.put(ContentTag.valueOf(key.toUpperCase()), Map.of(Language.ENGLISH,
                     content.getAsJsonArray(key).asList().stream().map(JsonElement::getAsString).toList()));
         }
-        SERVICE.reloadList(new ProfanityList("primary", List.of("https://www.wildnetwork.net/"), words, new HashMap<>()));
+        SERVICE.reloadList(new ProfanityList("primary", List.of("https://www.wildnetwork.net/", "https://discord.gg/WildPrison"), words, new HashMap<>()));
     }
 
     @ParameterizedTest
@@ -81,7 +81,8 @@ class FiltrationServiceTest {
             "discord.gg/abc", "discord gg/abc", "discord .gg/abc", "dsc.gg/x", "play.example.me", "mc.example.xyz:25565", "join example.fun",
             "51.81.20.5", "51 . 81 . 20 . 5", "1.2.3.4:25565", "http://1.2.3.4", "xn--abc.com", "foo_bar.com", "ex\u0430mple.com", "\u0435xample.\u0441om",
             "e\u200Bxample.com", "\u0130\u0130 join example.com", "evil.com/wildnetwork.net", "wildnetwork.net.evil.com", "http://wildnetwork.net:x@evil.com",
-            "wildnetwork.net evil.com", "evilwildnetwork.net"
+            "wildnetwork.net evil.com", "evilwildnetwork.net", "discord.gg/abc123", "discord (dot) gg/abc123", "discord.gg/wildprisonfake",
+            "discord gg abc123", "join discord gg abcdef", "p l a y . c o o l s e r v e r . n e t", "join m c . e x a m p l e . c o m now"
     })
     void findsLinks(String text) {
         assertEquals(List.of(ContentTag.ADVERTISEMENT), filter(text).getTags(), text);
@@ -91,7 +92,8 @@ class FiltrationServiceTest {
     @ValueSource(strings = {
             "ok.thanks", "yes.but why", "hello.how are you", "lol.i know", "edit config.yml", "run minecraft.exe", "gg.wp", "brb.food", "use node.js",
             "1.21.4 is out", "version 1.20.10.1", "e.g. this", "i.e. that", "mr.smith", "cool?yes", "look at the dot com", "100,200,30,40", "at 127.0.0.1",
-            "wildnetwork.net", "https://store.wildnetwork.net/ranks", "WWW.WildNetwork.net"
+            "wildnetwork.net", "https://store.wildnetwork.net/ranks", "WWW.WildNetwork.net", "discord.gg/WildPrison",
+            "appeal at https://discord.gg/wildprison.", "discord gg ez", "my discord gg wp guys", "a b c . d e f g h", "i . a m . h e r e"
     })
     void leavesTextThatIsNoLinkAlone(String text) {
         assertFalse(filter(text).isContainsProfanity(), () -> text + " " + filter(text).getMatched());
@@ -124,7 +126,7 @@ class FiltrationServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "a", "!", "a.", "a!", "a ", "nigger", "n!", "ni", "gg", "g.", "l<", "https://", "http://a.b/", "wildnetwork.net/", "a.b.zz/", "a dot ", "( . ) ",
-            "kill your ", "1.2.3.4.", "\u0130", "\uFDFA", "\uD835\uDC27", "\uD83D", "\u0301", "k y s ", "one guy one ", "faq", "www."
+            "kill your ", "a . ", "discord gg ", "1.2.3.4.", "\u0130", "\uFDFA", "\uD835\uDC27", "\uD83D", "\u0301", "k y s ", "one guy one ", "faq", "www."
     })
     void staysFastForAnyInput(String part) {
         String text = part.repeat(150_000 / part.length());

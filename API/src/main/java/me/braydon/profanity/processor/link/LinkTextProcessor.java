@@ -10,6 +10,7 @@ import me.braydon.profanity.processor.text.FoldedText;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -67,6 +68,16 @@ public final class LinkTextProcessor implements TextProcessor {
      */
     private static final int MAXIMUM_LABELS = 32;
 
+    /**
+     * The fewest symbols spaced apart that are read as one address, so that short runs of letters are left alone.
+     */
+    private static final int MINIMUM_SPACED_SYMBOLS = 8;
+
+    /**
+     * How far into a path the whitelist looks, which bounds the work done per link.
+     */
+    private static final int MAXIMUM_PATH_LENGTH = 200;
+
     static {
         loadEndings();
     }
@@ -82,6 +93,45 @@ public final class LinkTextProcessor implements TextProcessor {
         if (ignoredTags.contains(ContentTag.ADVERTISEMENT)) {
             return;
         }
+        for (Range link : findLinks(text)) {
+            matches.add(new ContentMatch(text.originalStart(link.start), text.originalEnd(link.end - 1), ContentTag.ADVERTISEMENT));
+        }
+        findSpacedLinks(text, matches);
+    }
+
+    /**
+     * Find addresses written one symbol at a time, such as "e x a m p l e . c o m", by reading each such run without its
+     * spaces.
+     */
+    private void findSpacedLinks(@NonNull FoldedText text, @NonNull List<ContentMatch> matches) {
+        StringBuilder joined = new StringBuilder();
+        List<Integer> positions = new ArrayList<>();
+        for (int i = 0; i <= text.length();) {
+            char symbol = text.symbolAt(i);
+            if ((isLabelSymbol(symbol) || symbol == '.') && text.symbolAt(i - 1) == ' ' | i == 0 && text.symbolAt(i + 1) == ' ') {
+                joined.append(symbol);
+                positions.add(i);
+                i = skipSpaces(text, i + 1);
+                continue;
+            }
+            if (positions.size() >= MINIMUM_SPACED_SYMBOLS && joined.indexOf(".") >= 0) {
+                for (Range link : findLinks(new FoldedText(joined.toString()))) {
+                    matches.add(new ContentMatch(text.originalStart(positions.get(link.start)),
+                            text.originalEnd(positions.get(link.end - 1)), ContentTag.ADVERTISEMENT));
+                }
+            }
+            joined.setLength(0);
+            positions.clear();
+            i++;
+        }
+    }
+
+    /**
+     * Find every address that isn't whitelisted.
+     */
+    @NonNull
+    private List<Range> findLinks(@NonNull FoldedText text) {
+        List<Range> links = new ArrayList<>();
         for (int i = 0; i < text.length();) {
             if (!isLabelSymbol(text.symbolAt(i))) {
                 i++;
@@ -96,12 +146,13 @@ public final class LinkTextProcessor implements TextProcessor {
                 }
                 continue;
             }
-            if (whitelist.contains(address.host.toString())) {
+            if (whitelist.contains(address.host.toString(), getPath(text, address))) {
                 i = address.hostEnd; // Still look for other links in the path
                 continue;
             }
             int end = address.hostEnd;
             if (address.port || address.path) {
+                end = address.inviteStart;
                 while (text.symbolAt(end) != ' ') {
                     end++;
                 }
@@ -109,9 +160,10 @@ public final class LinkTextProcessor implements TextProcessor {
                     end--;
                 }
             }
-            matches.add(new ContentMatch(text.originalStart(address.start), text.originalEnd(end - 1), ContentTag.ADVERTISEMENT));
+            links.add(new Range(address.start, end));
             i = end;
         }
+        return links;
     }
 
     private static boolean isLink(@NonNull FoldedText text, @NonNull Address address) {
@@ -198,7 +250,11 @@ public final class LinkTextProcessor implements TextProcessor {
 
     private static void readPortAndPath(@NonNull FoldedText text, @NonNull Address address) {
         int position = address.hostEnd;
-        if (text.symbolAt(position) == ':' && FoldedText.isDigit(text.symbolAt(position + 1))) {
+        address.inviteStart = position;
+        if (address.spacedInvite && text.symbolAt(position) == ' ') {
+            address.inviteStart = position + 1;
+            address.path = true;
+        } else if (text.symbolAt(position) == ':' && FoldedText.isDigit(text.symbolAt(position + 1))) {
             address.port = true;
         } else if (text.symbolAt(position) == '/' && text.symbolAt(position + 1) != ' ') {
             address.path = true;
@@ -233,7 +289,11 @@ public final class LinkTextProcessor implements TextProcessor {
         } else if (!discord || !spaced || bracket) {
             return -1;
         } else {
-            return matches(text, position, "gg/") ? position : -1;
+            if (matches(text, position, "gg/")) {
+                return position;
+            }
+            address.spacedInvite = isSpacedInvite(text, address, position);
+            return address.spacedInvite ? position : -1;
         }
         int ending = skipSpaces(text, position);
         if (bracket) {
@@ -258,6 +318,22 @@ public final class LinkTextProcessor implements TextProcessor {
         }
         // Part of a longer address, as in "play dot example dot com"
         return bracket && !name.isEmpty() || word && SERVER_NAMES.contains(label) ? ending : -1;
+    }
+
+    /**
+     * Whether "discord gg" is followed by an invite code rather than more of a sentence, as in "discord gg ez": either it
+     * is announced with "join", or the code mixes letters and digits.
+     */
+    private static boolean isSpacedInvite(@NonNull FoldedText text, @NonNull Address address, int position) {
+        if (!matches(text, position, "gg ")) {
+            return false;
+        }
+        String code = text.substring(position + 3, readLabel(text, position + 3));
+        if (getPreviousWord(text, address.start).equals("join")) {
+            return code.length() >= 4;
+        }
+        return code.length() >= 5 && code.chars().anyMatch(symbol -> FoldedText.isDigit((char) symbol))
+                && code.chars().anyMatch(symbol -> FoldedText.isLetter((char) symbol));
     }
 
     private static int skipSpaces(@NonNull FoldedText text, int position) {
@@ -286,6 +362,29 @@ public final class LinkTextProcessor implements TextProcessor {
             }
         }
         return true;
+    }
+
+    /**
+     * Get the path of an address without surrounding slashes, reading no further than a whitelisted path could reach.
+     */
+    @NonNull
+    private static String getPath(@NonNull FoldedText text, @NonNull Address address) {
+        if (!address.path && !address.port) {
+            return "";
+        }
+        int end = address.inviteStart;
+        while (end - address.inviteStart < MAXIMUM_PATH_LENGTH && text.symbolAt(end) != ' ') {
+            end++;
+        }
+        while (end > address.inviteStart && CLOSING_PUNCTUATION.indexOf(text.symbolAt(end - 1)) >= 0) {
+            end--;
+        }
+        String rest = text.substring(address.inviteStart, end);
+        if (!address.spacedInvite) {
+            int slash = rest.indexOf('/');
+            rest = slash < 0 ? "" : rest.substring(slash);
+        }
+        return rest.replaceFirst("[?#].*$", "").replaceAll("^/+|/+$", "");
     }
 
     @NonNull
@@ -320,6 +419,11 @@ public final class LinkTextProcessor implements TextProcessor {
     }
 
     /**
+     * Where a link starts and ends in a folded text, the end being exclusive.
+     */
+    private record Range(int start, int end) { }
+
+    /**
      * An address as it is being read.
      */
     private static final class Address {
@@ -332,5 +436,7 @@ public final class LinkTextProcessor implements TextProcessor {
         private boolean port;
         private boolean path;
         private boolean disguised;
+        private boolean spacedInvite;
+        private int inviteStart;
     }
 }
